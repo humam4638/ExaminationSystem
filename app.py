@@ -203,10 +203,19 @@ def dashboard():
     if current_user.role == 'teacher':
         # عرض جميع الامتحانات للمعلم
         exams = Exam.query.filter_by(creator_id=current_user.id).all()
+        
+        # Get total students who took the teacher's exams
+        exam_ids = [exam.id for exam in exams]
+        results = ExamResult.query.filter(ExamResult.exam_id.in_(exam_ids)).all()
+        student_ids = set([result.student_id for result in results])
+        total_students = User.query.filter(User.id.in_(student_ids)).all() if student_ids else []
+        total_results = results
     else:
         # عرض الامتحانات النشطة للطلاب
         exams = Exam.query.filter_by(is_active=True).all()
-    return render_template('dashboard.html', exams=exams)
+        total_students = []
+        total_results = []
+    return render_template('dashboard.html', exams=exams, total_students=total_students, total_results=total_results)
 
 @app.route('/logout')
 @login_required
@@ -555,7 +564,53 @@ def view_exam_results(exam_id):
         flash('غير مصرح لك بعرض نتائج هذا الامتحان')
         return redirect(url_for('dashboard'))
     
+    # Ensure none of the critical fields in results are None
+    for result in exam.results:
+        if result.score is None:
+            result.score = 0
+        if result.max_score is None:
+            result.max_score = 0
+        if result.auto_graded_score is None:
+            result.auto_graded_score = 0
+    
     return render_template('exam_results.html', exam=exam)
+
+@app.route('/all_student_results')
+@login_required
+def all_student_results():
+    if current_user.role != 'teacher':
+        flash('غير مصرح لك بعرض نتائج الطلاب', 'error')
+        return redirect(url_for('dashboard'))
+    
+    # Get all exams created by this teacher
+    teacher_exams = Exam.query.filter_by(creator_id=current_user.id).all()
+    
+    # Get all results for these exams
+    exam_ids = [exam.id for exam in teacher_exams]
+    results = ExamResult.query.filter(ExamResult.exam_id.in_(exam_ids)).all()
+    
+    # Ensure none of the critical fields are None (this prevents template errors)
+    for result in results:
+        if result.score is None:
+            result.score = 0
+        if result.max_score is None:
+            result.max_score = 0
+        if result.auto_graded_score is None:
+            result.auto_graded_score = 0
+        if result.essay_score is None:
+            # We don't set a default here as we use conditional display in template
+            pass
+    
+    # Group results by exam
+    results_by_exam = {}
+    for exam in teacher_exams:
+        exam_results = [r for r in results if r.exam_id == exam.id]
+        results_by_exam[exam.id] = {
+            'exam': exam,
+            'results': exam_results
+        }
+    
+    return render_template('all_student_results.html', results_by_exam=results_by_exam)
 
 # Question Bank Routes
 @app.route('/question-bank')
@@ -954,6 +1009,32 @@ def view_result(exam_id):
         return redirect(url_for('dashboard'))
     
     return render_template('view_result.html', result=result)
+
+@app.route('/teacher_view_student_result/<int:result_id>')
+@login_required
+def teacher_view_student_result(result_id):
+    if current_user.role != 'teacher':
+        flash('غير مصرح لك بعرض نتائج الطلاب', 'error')
+        return redirect(url_for('dashboard'))
+    
+    # Get the result
+    result = ExamResult.query.get_or_404(result_id)
+    
+    # Check if this teacher created the exam
+    if result.exam.creator_id != current_user.id:
+        flash('غير مصرح لك بعرض نتائج هذا الامتحان', 'error')
+        return redirect(url_for('dashboard'))
+    
+    # Ensure none of the critical fields are None
+    if result.score is None:
+        result.score = 0
+    if result.max_score is None:
+        result.max_score = 0
+    if result.auto_graded_score is None:
+        result.auto_graded_score = 0
+    # We don't handle essay_score as it's displayed conditionally in template
+    
+    return render_template('teacher_view_result.html', result=result)
 
 def create_sample_data():
     # Delete all existing data

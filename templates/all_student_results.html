@@ -1,0 +1,213 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="container mt-4">
+    <div class="row mb-4">
+        <div class="col">
+            <h1 class="display-4 text-center">
+                <i class="fas fa-graduation-cap"></i> نتائج الطلاب
+            </h1>
+            <p class="lead text-center text-muted">عرض نتائج جميع الطلاب في الامتحانات السابقة</p>
+        </div>
+    </div>
+
+    {% if results_by_exam %}
+        {% for exam_id, data in results_by_exam.items() %}
+            {% set exam = data.exam %}
+            {% set results = data.results %}
+            
+            {% if results %}
+            <div class="card mb-5">
+                <div class="card-header bg-primary text-white">
+                    <div class="d-flex justify-content-between align-items-center">
+                        <h2 class="mb-0">
+                            <i class="fas fa-clipboard-list me-2"></i> {{ exam.title }}
+                        </h2>
+                        <a href="{{ url_for('view_exam_results', exam_id=exam.id) }}" class="btn btn-light">
+                            <i class="fas fa-chart-bar me-1"></i> إحصائيات تفصيلية
+                        </a>
+                    </div>
+                </div>
+                <div class="card-body">
+                    <div class="mb-3">
+                        <p><strong>الوصف:</strong> {{ exam.description }}</p>
+                        <p><strong>المدة:</strong> {{ exam.duration }} دقيقة</p>
+                        <p>
+                            <strong>الحالة:</strong> 
+                            <span class="badge {% if exam.is_active %}bg-success{% else %}bg-danger{% endif %}">
+                                {% if exam.is_active %}نشط{% else %}متوقف{% endif %}
+                            </span>
+                        </p>
+                    </div>
+
+                    <div class="table-responsive">
+                        <table class="table table-striped table-hover">
+                            <thead class="table-light">
+                                <tr>
+                                    <th>اسم الطالب</th>
+                                    <th>البريد الإلكتروني</th>
+                                    <th>الدرجة</th>
+                                    <th>النسبة المئوية</th>
+                                    <th>تاريخ الاختبار</th>
+                                    <th>حالة التصحيح</th>
+                                    <th>عرض التفاصيل</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for result in results %}
+                                <tr>
+                                    <td>{{ result.student.username }}</td>
+                                    <td>{{ result.student.email }}</td>
+                                    <td>{{ result.score }}/{{ result.max_score }}</td>
+                                    <td>
+                                        {% if result.max_score is not none and result.max_score > 0 %}
+                                            {% set percentage = (result.score / result.max_score * 100)|round(1) %}
+                                        {% else %}
+                                            {% set percentage = 0 %}
+                                        {% endif %}
+                                        <div class="progress" style="height: 20px;">
+                                            <div class="progress-bar {% if percentage >= 90 %}bg-success
+                                                                   {% elif percentage >= 70 %}bg-info
+                                                                   {% elif percentage >= 50 %}bg-warning
+                                                                   {% else %}bg-danger{% endif %}"
+                                                 role="progressbar"
+                                                 style="width: {{ percentage }}%"
+                                                 aria-valuenow="{{ percentage }}"
+                                                 aria-valuemin="0"
+                                                 aria-valuemax="100">
+                                                {{ percentage }}%
+                                            </div>
+                                        </div>
+                                    </td>
+                                    <td>
+                                        {% if result.end_time %}
+                                            {{ result.end_time.strftime('%Y-%m-%d %H:%M') }}
+                                        {% else %}
+                                            <span class="text-warning">لم ينته بعد</span>
+                                        {% endif %}
+                                    </td>
+                                    <td>
+                                        {% if result.is_graded %}
+                                            <span class="badge bg-success">تم التصحيح</span>
+                                        {% else %}
+                                            <span class="badge bg-warning">قيد التصحيح</span>
+                                        {% endif %}
+                                    </td>
+                                    <td>
+                                        <a href="{{ url_for('teacher_view_student_result', result_id=result.id) }}" class="btn btn-primary btn-sm">
+                                            <i class="fas fa-eye"></i> عرض التفاصيل
+                                        </a>
+                                    </td>
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+
+                    <div class="row mt-4">
+                        <div class="col-md-3">
+                            <div class="stat-card bg-light p-3 text-center rounded">
+                                <h5>عدد الطلاب</h5>
+                                <h3>{{ results|length }}</h3>
+                            </div>
+                        </div>
+                        <div class="col-md-3">
+                            <div class="stat-card bg-light p-3 text-center rounded">
+                                <h5>متوسط الدرجات</h5>
+                                {% set total_score = 0 %}
+                                {% for result in results %}
+                                    {% if result.score is not none %}
+                                        {% set total_score = total_score + result.score %}
+                                    {% endif %}
+                                {% endfor %}
+                                {% if results|length > 0 %}
+                                    <h3>{{ (total_score / results|length)|round(1) }}</h3>
+                                {% else %}
+                                    <h3>0</h3>
+                                {% endif %}
+                            </div>
+                        </div>
+                        <div class="col-md-3">
+                            <div class="stat-card bg-light p-3 text-center rounded">
+                                <h5>أعلى درجة</h5>
+                                {% set highest_score = 0 %}
+                                {% for result in results %}
+                                    {% if result.score is not none and result.score > highest_score %}
+                                        {% set highest_score = result.score %}
+                                    {% endif %}
+                                {% endfor %}
+                                <h3>{{ highest_score }}</h3>
+                            </div>
+                        </div>
+                        <div class="col-md-3">
+                            <div class="stat-card bg-light p-3 text-center rounded">
+                                <h5>أدنى درجة</h5>
+                                {% if results|length > 0 %}
+                                    {% set lowest_score = None %}
+                                    {% for result in results %}
+                                        {% if result.score is not none %}
+                                            {% if lowest_score is none or result.score < lowest_score %}
+                                                {% set lowest_score = result.score %}
+                                            {% endif %}
+                                        {% endif %}
+                                    {% endfor %}
+                                    <h3>{% if lowest_score is not none %}{{ lowest_score }}{% else %}0{% endif %}</h3>
+                                {% else %}
+                                    <h3>0</h3>
+                                {% endif %}
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            {% endif %}
+        {% endfor %}
+    {% else %}
+        <div class="alert alert-info text-center p-5">
+            <i class="fas fa-info-circle fa-3x mb-3"></i>
+            <h3>لا توجد نتائج بعد</h3>
+            <p>لم يقم أي طالب بإجراء امتحانات حتى الآن.</p>
+        </div>
+    {% endif %}
+
+    <div class="text-center mt-4 mb-5">
+        <a href="{{ url_for('dashboard') }}" class="btn btn-secondary btn-lg">
+            <i class="fas fa-arrow-left"></i> العودة للوحة التحكم
+        </a>
+    </div>
+</div>
+
+<style>
+.progress {
+    background-color: #f8f9fa;
+    border-radius: 10px;
+    margin-top: 5px;
+}
+
+.progress-bar {
+    border-radius: 10px;
+    transition: width 0.3s ease;
+}
+
+.card {
+    border: none;
+    box-shadow: 0 0.5rem 1rem rgba(0, 0, 0, 0.15);
+    margin-bottom: 1.5rem;
+    border-radius: 10px;
+    overflow: hidden;
+}
+
+.stat-card {
+    transition: transform 0.2s;
+    box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+}
+.stat-card:hover {
+    transform: translateY(-5px);
+}
+
+.badge {
+    padding: 0.5em 0.75em;
+    font-weight: 600;
+}
+</style>
+{% endblock %}
